@@ -10,7 +10,7 @@ COPY src/ReactiveOrb.Sphere/ ./
 RUN npm run build
 
 # 2. API: restore first, so the packages stay cached while the code changes.
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS api
 WORKDIR /src
 COPY global.json ./
 COPY src/ReactiveOrb/ReactiveOrb.API.csproj src/ReactiveOrb/
