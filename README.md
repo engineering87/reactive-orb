@@ -39,6 +39,18 @@ The inner rings work as instruments. The segmented arc is a load gauge: it fills
 
 ## Quick start
 
+### With Docker
+
+One command, nothing else to install:
+
+```bash
+docker compose up --build
+```
+
+Open <http://localhost:8080>. The image runs the API in the `Demo` environment and serves the built front end from the same origin: demo tokens are on, and the hub is signed with a random key generated at each start.
+
+### From source
+
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Node.js](https://nodejs.org/) 22.12 or later.
 
 Start the API on port `5031`:
@@ -91,7 +103,7 @@ flowchart LR
 
 **API** ([src/ReactiveOrb](src/ReactiveOrb)). A Minimal API over an in-memory `resources` collection. The endpoint group calls `UseWart()`, so WART captures every request with its method, path and status code and broadcasts it on `/ReactiveOrbHub`. The hub accepts JWT bearer tokens only; in Development, `POST /auth/token` hands out viewer tokens that expire after an hour. An endpoint filter copies the status code of typed results onto the response before WART reads it, so a `404` or a `500` is reported as such.
 
-**Front end** ([src/ReactiveOrb.Sphere](src/ReactiveOrb.Sphere)). React 19 and TypeScript, built with Vite. It fetches a token, connects to the hub and reconnects on its own if the API restarts. Once connected, it reads the service's OpenAPI document and lays out one port per operation. When operations carry the `x-wart: true` extension, only those are drawn: the ReactiveOrb API sets it on the endpoints it broadcasts, and an API without it gets a port for every operation. Each event is matched to the template of its port (`/users/alice` lands on `/users/{userName}`), recorded in a Zustand store for the panels, and queued as a call for the scene. This API maps its document in Development only, like the ASP.NET Core template; a service that publishes none still works: its ports are discovered from the traffic, with numeric and GUID segments read as `{id}`. WART reports a call once it has completed, so the scene replays its lifecycle (request, processing, response) instead of guessing at timing.
+**Front end** ([src/ReactiveOrb.Sphere](src/ReactiveOrb.Sphere)). React 19 and TypeScript, built with Vite. It fetches a token, connects to the hub and reconnects on its own if the API restarts. Once connected, it reads the service's OpenAPI document and lays out one port per operation. When operations carry the `x-wart: true` extension, only those are drawn: the ReactiveOrb API sets it on the endpoints it broadcasts, and an API without it gets a port for every operation. Each event is matched to the template of its port (`/users/alice` lands on `/users/{userName}`), recorded in a Zustand store for the panels, and queued as a call for the scene. This API maps its document in Development and in the Docker image only; a service that publishes none still works: its ports are discovered from the traffic, with numeric and GUID segments read as `{id}`. WART reports a call once it has completed, so the scene replays its lifecycle (request, processing, response) instead of guessing at timing.
 
 **Scene.** The sphere, rings and beams are custom GLSL shaders with additive blending and bloom. The state they read (load, the calls in flight, error flicker) lives in a plain mutable object that `useFrame` reads on every frame, so a burst of events never re-renders a React component. The camera is framed into the space the side panels leave free. With `prefers-reduced-motion`, the hologram stops rotating, ignores the pointer and no longer flickers on errors; the beams still travel, since they are the data.
 
@@ -115,8 +127,8 @@ A resource has a `name` (required, up to 64 characters), a `mood` (`calm`, `curi
 
 | Setting | Read by | Default | Purpose |
 | --- | --- | --- | --- |
-| `ReactiveOrb:JwtKey` | API | set in `appsettings.Development.json`; none otherwise, and the API refuses to start | HMAC key, at least 32 bytes, that signs hub tokens |
-| `ReactiveOrb:DemoTokens:Enabled` | API | `false`; `true` in `appsettings.Development.json` | Exposes `POST /auth/token`, in Development only |
+| `ReactiveOrb:JwtKey` | API | set in `appsettings.Development.json`; random at each start in `Demo`; none otherwise, and the API refuses to start | HMAC key, at least 32 bytes, that signs hub tokens |
+| `ReactiveOrb:DemoTokens:Enabled` | API | `false`; `true` in `appsettings.Development.json` and `appsettings.Demo.json` | Exposes `POST /auth/token`, in Development and Demo only |
 | `ReactiveOrb:HubName` | API | `ReactiveOrbHub` | Path of the SignalR hub |
 | `ReactiveOrb:AllowedOrigins` | API | none; the http and https `localhost:50893` origins in Development | Origins allowed to call the API directly |
 | `VITE_API_URL` | front end | same origin | API base URL when it is not proxied |
@@ -129,7 +141,7 @@ Front-end settings are documented in [src/ReactiveOrb.Sphere/.env.example](src/R
 
 ### Before exposing it
 
-WART broadcasts request details, including the caller's IP address, to every client of the hub, and in Development the demo token endpoint gives a token to anyone who asks. That is fine on a laptop. Outside Development the token endpoint is never mapped and the API does not start until it has a key of its own: set `ReactiveOrb:JwtKey` from user secrets (`dotnet user-secrets set ReactiveOrb:JwtKey <key>` in `src/ReactiveOrb`), an environment variable (`ReactiveOrb__JwtKey`) or a key vault, list the origins of your front end in `ReactiveOrb:AllowedOrigins`, and issue tokens from your identity provider. The [WART security checklist](https://engineering87.github.io/WART/guide/security.html) covers the rest.
+WART broadcasts request details, including the caller's IP address, to every client of the hub, and in Development and in the Docker image (the `Demo` environment) the demo token endpoint gives a token to anyone who asks. That is fine on a laptop. In any other environment the token endpoint is never mapped and the API does not start until it has a key of its own: set `ReactiveOrb:JwtKey` from user secrets (`dotnet user-secrets set ReactiveOrb:JwtKey <key>` in `src/ReactiveOrb`), an environment variable (`ReactiveOrb__JwtKey`) or a key vault, list the origins of your front end in `ReactiveOrb:AllowedOrigins` (not needed when the API serves it, as the image does), and issue tokens from your identity provider. The image switches to a real deployment with `ASPNETCORE_ENVIRONMENT=Production` and `ReactiveOrb__JwtKey`. The [WART security checklist](https://engineering87.github.io/WART/guide/security.html) covers the rest.
 
 ## Development
 
@@ -145,7 +157,7 @@ npm test
 npm run build
 ```
 
-[src/ReactiveOrb.slnx](src/ReactiveOrb.slnx) opens both projects in Visual Studio (the front end needs the *JavaScript and TypeScript* workload): set *ReactiveOrb.API* and *ReactiveOrb.Sphere* as multiple startup projects. CI runs the tests, the linter and the production build on every push and pull request, and Dependabot proposes updates for NuGet, npm and GitHub Actions.
+[src/ReactiveOrb.slnx](src/ReactiveOrb.slnx) opens both projects in Visual Studio (the front end needs the *JavaScript and TypeScript* workload): set *ReactiveOrb.API* and *ReactiveOrb.Sphere* as multiple startup projects. CI runs the tests, the linter and the production build on every push and pull request, builds the Docker image and smoke-tests it, and Dependabot proposes updates for NuGet, npm and GitHub Actions.
 
 ### Stack
 

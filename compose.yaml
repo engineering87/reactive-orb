@@ -1,0 +1,8 @@
+# ReactiveOrb as a self-contained showcase: docker compose up --build, then http://localhost:8080
+services:
+  reactive-orb:
+    build: .
+    image: reactive-orb
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
