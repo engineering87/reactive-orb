@@ -2,7 +2,7 @@
 #   docker compose up --build      then open http://localhost:8080
 
 # 1. Front end: type-check and build the static bundle.
-FROM node:24-slim AS web
+FROM node:26-slim AS web
 WORKDIR /web
 COPY src/ReactiveOrb.Sphere/package.json src/ReactiveOrb.Sphere/package-lock.json ./
 RUN npm ci --no-audit --no-fund
