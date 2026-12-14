@@ -1,118 +1,183 @@
-# ReactiveOrb: An Interactive Orb Animation for REST API
+<h1 align="center">ReactiveOrb</h1>
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![issues - reactive-orb](https://img.shields.io/github/issues/engineering87/reactive-orb)](https://github.com/engineering87/reactive-orb/issues)
-[![stars - reactive-orb](https://img.shields.io/github/stars/engineering87/reactive-orb?style=social)](https://github.com/engineering87/reactive-orb)
+<p align="center">
+  A live hologram of a microservice. Every HTTP call it receives is drawn as it happens.
+</p>
 
-## Overview
+<p align="center">
+  <a href="https://github.com/engineering87/reactive-orb/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/engineering87/reactive-orb/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://opensource.org/licenses/MIT"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg"></a>
+  <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-61DAFB">
+  <a href="https://github.com/engineering87/reactive-orb/issues"><img alt="issues" src="https://img.shields.io/github/issues/engineering87/reactive-orb"></a>
+  <a href="https://github.com/engineering87/reactive-orb"><img alt="stars" src="https://img.shields.io/github/stars/engineering87/reactive-orb?style=social"></a>
+</p>
 
-This project is an experimental implementation that explores the interaction between **REST APIs** and **advanced graphical animations** using a dynamic **orb (sphere)**. The sphere changes its appearance and behavior in real-time based on **SignalR events** received from the API, and responds to different **HTTP methods** invoked on the API (such as `GET`, `POST`, `PUT`, and `DELETE`).
+<p align="center">
+  <img src="docs/reactive-orb.gif" alt="ReactiveOrb: request and response beams travel between the endpoints and the core of the service while the event stream fills up" width="960">
+</p>
 
-The project uses **WART** to send **SignalR** messages from the backend REST API to the frontend, allowing the sphere to visually react to the API's state and the type of HTTP requests being processed.
+Logs tell you what a service did. ReactiveOrb shows it. An ASP.NET Core API publishes each call it serves through [WART](https://github.com/engineering87/WART) and SignalR, and a React Three Fiber scene turns that stream into a holographic display: the service is the sphere in the middle, its endpoints sit on the ring around it, and every request travels in, gets processed and travels back out with its status code.
 
-![Alt text](https://github.com/engineering87/reactive-orb/blob/main/ReactiveOrbDemo.gif)
+It started as a WART demo and grew into a small, complete reference for wiring server-side API events into a real-time 3D front end.
 
-## Features
+## Reading the display
 
-- **Real-Time Animation**: The orb changes color and undergoes distortion effects based on incoming events.
-- **SignalR Integration**: Real-time communication between the backend REST API and the frontend is powered by SignalR.
-- **Dynamic Color Change**: Different HTTP methods (`POST`, `GET`, `PUT`, `DELETE`) are mapped to specific colors, which are displayed on the orb.
-- **Interactive Visualization**: The sphere responds to the frequency and type of events, creating an engaging visualization that simulates the backend activity.
-- **Event-Driven Animation**: The orb adapts its appearance as a reaction to changes in the API's state, with smooth transitions and a multi-color effect when multiple event types occur.
+Each endpoint of the service owns a port on the outer ring, labelled with its route template, its call count and the status of its last call. The ports come from the service's own OpenAPI document, so the ring shows the real API from the first second, and calls to `/api/resources/42` and `/api/resources/7` both land on `/resources/{id}`. If a client calls a route the document does not list, a new port appears for it, up to twelve; past that, new routes share a single *other* port.
 
-## How It Works
+A call plays out in about a second. A beam leaves the port in the colour of the HTTP method and strikes the sphere, sending a ripple across its grid. The response beam then returns to the port in the colour of the outcome:
 
-1. **SignalR Communication**: The project leverages the **SignalR** library for real-time communication between the backend (REST API) and the frontend (React.js).
-   
-2. **Backend - WART Integration**: The backend REST API is configured to send **SignalR messages** using the **[WART library](https://github.com/engineering87/WART)**. Each HTTP request (`POST`, `GET`, `PUT`, `DELETE`) triggers a SignalR event that informs the frontend of the method type.
+| Request | Colour | | Response | Colour |
+| --- | --- | --- | --- | --- |
+| `GET` | blue | | `1xx`–`3xx` | green |
+| `POST` | green | | `4xx` | amber |
+| `PUT` | amber | | `5xx` | red |
+| `PATCH` | violet | | | |
+| `DELETE` | rose | | | |
 
-3. **Frontend - React.js + Three.js**: The frontend is built using **React.js** and **Three.js**. A 3D sphere (orb) is rendered and animated in the canvas, where:
-   - The **color** of the sphere changes based on the HTTP method used.
-   - **Distortion** and **speed** of the animation are adjusted dynamically, based on the frequency and type of events received.
+The inner rings work as instruments. The segmented arc is a load gauge: it fills with traffic, turns amber when the service is busy and red when calls start failing. Failed calls also make the hologram flicker, harder for a `5xx` than for a `4xx`. The side panels show the same traffic as numbers: calls per second over the last minute, the error rate, a count per method, and the raw event stream as it arrives from the hub.
 
-4. **Event-driven Animation**: The orb reacts in real-time to events:
-   - Each event changes the sphere's **color** (e.g., `POST` turns it green, `PUT` turns it yellow, etc.).
-   - The **distortion effect** becomes more intense as more events are received, but is capped to prevent excessive distortion.
-   - If no events are received for a certain period (e.g., 5 seconds), the sphere returns to its original state.
+## Quick start
 
-## Setup
+### With Docker
 
-### Prerequisites
+One command, nothing else to install:
 
-Before running the project, ensure you have the following installed:
-- **Node.js** (v16 or later)
-- **npm** or **yarn**
-- **WART library** (for backend integration)
+```bash
+docker compose up --build
+```
 
-### Installation
+Open <http://localhost:8080>. The image runs the API in the `Demo` environment and serves the built front end from the same origin: demo tokens are on, and the hub is signed with a random key generated at each start.
 
-1. Clone the repository:
+### From source
 
-    ```bash
-    git clone https://github.com/your-username/interactive-orb.git
-    cd interactive-orb
-    ```
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and [Node.js](https://nodejs.org/) 22.12 or later.
 
-2. Install frontend dependencies:
+Start the API on port `5031`:
 
-    ```bash
-    npm install
-    # or if you're using yarn
-    yarn install
-    ```
+```bash
+dotnet run --project src/ReactiveOrb
+```
 
-3. Set up the backend REST API to use **WART** for sending SignalR messages:
-   - Integrate WART into your backend application. Follow the instructions on the [WART repository](https://github.com/engineering87/WART) to configure SignalR communication.
+Then the front end on port `50893`, in a second terminal:
 
-4. Start the development server:
+```bash
+cd src/ReactiveOrb.Sphere
+npm install
+npm run dev
+```
 
-    ```bash
-    npm start
-    # or if you're using yarn
-    yarn start
-    ```
+Open <http://localhost:50893>. The Vite dev server proxies `/api`, `/auth`, `/health`, the OpenAPI document and the hub to the API, so there is no CORS or certificate setup. The `https` launch profile of the API also listens on port 5031, so the front end works with either profile.
 
-   The frontend will be available at `http://localhost:3000`.
+If the API is not running, the top bar shows *API offline*, the dock is disabled and the page keeps retrying; it connects as soon as the API is up.
 
-### Running the Backend (SignalR)
+No backend at hand? Open <http://localhost:50893/?mode=demo>, or pick **Demo** in the top bar. The traffic is then simulated in the browser.
 
-1. Set up and run the backend that emits SignalR messages (using the WART library) based on HTTP requests:
-   - Send events via SignalR for `POST`, `GET`, `PUT`, and `DELETE` requests.
-   - The frontend will react to these events, updating the orb accordingly.
-     
-## Libraries Used
+## Generating traffic
 
-- **React.js**: Frontend library for building the user interface.
-- **Three.js**: 3D rendering library used to create the animated sphere.
-- **SignalR**: Real-time web functionality for pushing events from the backend to the frontend.
-- **WART**: Library for sending SignalR messages from the REST API (backend).
+The dock at the bottom fires single calls. The same actions are on the keyboard:
 
-## Example Usage
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| <kbd>G</kbd> | `GET` | <kbd>X</kbd> | chaos call (random status code) |
+| <kbd>P</kbd> | `POST` | <kbd>T</kbd> | start or stop the traffic generator |
+| <kbd>U</kbd> | `PUT` | <kbd>M</kbd> | switch between *Live API* and *Demo* |
+| <kbd>A</kbd> | `PATCH` | | |
+| <kbd>D</kbd> | `DELETE` | | |
 
-1. Send a `POST` request to the backend:
+The display does not care who the caller is. Any client of the API shows up, so you can also use [ReactiveOrb.http](src/ReactiveOrb/ReactiveOrb.http), the Scalar UI at <http://localhost:5031/scalar> (Development only), or a terminal:
 
-   - The sphere will turn **green** (associated with `POST`).
-   - Distortion and intensity increase, depending on the frequency of events.
+```bash
+curl -X POST http://localhost:5031/api/resources -H "Content-Type: application/json" -d '{"name":"Pulsar"}'
+curl -X POST http://localhost:5031/api/resources/chaos
+```
 
-2. Send a `PUT` request to the backend:
+## How it works
 
-   - The sphere will turn **yellow** (associated with `PUT`).
-   - The distortion effect changes accordingly.
+```mermaid
+flowchart LR
+    client["Any HTTP client<br/>(dock, curl, Scalar)"] -->|REST call| api["ASP.NET Core API<br/>Minimal APIs + WART"]
+    api -->|"event: method, path, status"| hub["SignalR hub<br/>/ReactiveOrbHub, JWT"]
+    hub -->|Send| ui["React Three Fiber<br/>holographic display"]
+```
 
-3. The sphere will dynamically adjust as different events are sent.
+**API** ([src/ReactiveOrb](src/ReactiveOrb)). A Minimal API over an in-memory `resources` collection. The endpoint group calls `UseWart()`, so WART captures every request with its method, path and status code and broadcasts it on `/ReactiveOrbHub`. The hub accepts JWT bearer tokens only; in Development, `POST /auth/token` hands out viewer tokens that expire after an hour. An endpoint filter copies the status code of typed results onto the response before WART reads it, so a `404` or a `500` is reported as such.
 
-### Contributing
-Thank you for considering to help out with the source code!
-If you'd like to contribute, please fork, fix, commit and send a pull request for the maintainers to review and merge into the main code base.
+**Front end** ([src/ReactiveOrb.Sphere](src/ReactiveOrb.Sphere)). React 19 and TypeScript, built with Vite. It fetches a token, connects to the hub and reconnects on its own if the API restarts. Once connected, it reads the service's OpenAPI document and lays out one port per operation. When operations carry the `x-wart: true` extension, only those are drawn: the ReactiveOrb API sets it on the endpoints it broadcasts, and an API without it gets a port for every operation. Each event is matched to the template of its port (`/users/alice` lands on `/users/{userName}`), recorded in a Zustand store for the panels, and queued as a call for the scene. This API maps its document in Development and in the Docker image only; a service that publishes none still works: its ports are discovered from the traffic, with numeric and GUID segments read as `{id}`. WART reports a call once it has completed, so the scene replays its lifecycle (request, processing, response) instead of guessing at timing.
 
-**Getting started with Git and GitHub**
+**Scene.** The sphere, rings and beams are custom GLSL shaders with additive blending and bloom. The state they read (load, the calls in flight, error flicker) lives in a plain mutable object that `useFrame` reads on every frame, so a burst of events never re-renders a React component. The camera is framed into the space the side panels leave free. With `prefers-reduced-motion`, the hologram stops rotating, ignores the pointer and no longer flickers on errors; the beams still travel, since they are the data.
 
- * [Setting up Git](https://docs.github.com/en/get-started/getting-started-with-git/set-up-git)
- * [Fork the repository](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo)
- * [Open an issue](https://github.com/engineering87/reactive-orb/issues) if you encounter a bug or have a suggestion for improvements/features
+## API
 
-### Licensee
-ReactiveOrb source code is available under MIT License, see license in the source.
+| Endpoint | Behaviour |
+| --- | --- |
+| `GET /api/resources` | Lists the resources |
+| `GET /api/resources/{id}` | Returns one resource, `404` if it does not exist |
+| `POST /api/resources` | Creates a resource: `201`, `400` for an invalid payload, `409` once the store holds 500 resources |
+| `PUT /api/resources/{id}` | Replaces a resource: `200`, `400` for an invalid payload, `404` if it does not exist |
+| `PATCH /api/resources/{id}` | Updates the fields it is given: `200`, `400` for a blank or invalid field, `404` if it does not exist |
+| `DELETE /api/resources/{id}` | Deletes a resource: `204`, or `404` |
+| `POST /api/resources/chaos` | Answers with a random status code, to show failures |
+| `POST /auth/token` | Issues a viewer token for the hub (development only, not broadcast) |
+| `GET /health` | Health check (not broadcast) |
 
-### Contact
-Please contact at francesco.delre[at]protonmail.com for any details.
+A resource has a `name` (required, up to 64 characters), a `mood` (`calm`, `curious`, `excited`, `playful` or `dreamy`; picked for you when omitted) and an `energy` from 0 to 100.
+
+## Configuration
+
+| Setting | Read by | Default | Purpose |
+| --- | --- | --- | --- |
+| `ReactiveOrb:JwtKey` | API | set in `appsettings.Development.json`; random at each start in `Demo`; none otherwise, and the API refuses to start | HMAC key, at least 32 bytes, that signs hub tokens |
+| `ReactiveOrb:DemoTokens:Enabled` | API | `false`; `true` in `appsettings.Development.json` and `appsettings.Demo.json` | Exposes `POST /auth/token`, in Development and Demo only |
+| `ReactiveOrb:HubName` | API | `ReactiveOrbHub` | Path of the SignalR hub |
+| `ReactiveOrb:AllowedOrigins` | API | none; the http and https `localhost:50893` origins in Development | Origins allowed to call the API directly |
+| `VITE_API_URL` | front end | same origin | API base URL when it is not proxied |
+| `VITE_HUB_PATH` | front end | `/ReactiveOrbHub` | Path of the hub |
+| `VITE_OPENAPI_PATH` | front end | `/openapi/v1.json` | OpenAPI document whose operations become the ports |
+| `VITE_SERVICE_NAME` | front end | `resource-service` | Name shown under the core |
+| `REACTIVE_ORB_API` | dev server | `http://localhost:5031` | Target of the dev proxy |
+
+Front-end settings are documented in [src/ReactiveOrb.Sphere/.env.example](src/ReactiveOrb.Sphere/.env.example).
+
+### Before exposing it
+
+WART broadcasts request details, including the caller's IP address, to every client of the hub, and in Development and in the Docker image (the `Demo` environment) the demo token endpoint gives a token to anyone who asks. That is fine on a laptop. In any other environment the token endpoint is never mapped and the API does not start until it has a key of its own: set `ReactiveOrb:JwtKey` from user secrets (`dotnet user-secrets set ReactiveOrb:JwtKey <key>` in `src/ReactiveOrb`), an environment variable (`ReactiveOrb__JwtKey`) or a key vault, list the origins of your front end in `ReactiveOrb:AllowedOrigins` (not needed when the API serves it, as the image does), and issue tokens from your identity provider. The image switches to a real deployment with `ASPNETCORE_ENVIRONMENT=Production` and `ReactiveOrb__JwtKey`. The [WART security checklist](https://engineering87.github.io/WART/guide/security.html) covers the rest.
+
+## Development
+
+```bash
+# API: unit tests and end-to-end SignalR tests
+dotnet test --solution src/ReactiveOrb.slnx
+
+# Front end
+cd src/ReactiveOrb.Sphere
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+[src/ReactiveOrb.slnx](src/ReactiveOrb.slnx) opens both projects in Visual Studio (the front end needs the *JavaScript and TypeScript* workload): set *ReactiveOrb.API* and *ReactiveOrb.Sphere* as multiple startup projects. CI runs the tests, the linter and the production build on every push and pull request, builds the Docker image and smoke-tests it, and Dependabot proposes updates for NuGet, npm and GitHub Actions.
+
+### Stack
+
+| Layer | Packages |
+| --- | --- |
+| API | .NET 10 (LTS), ASP.NET Core Minimal APIs, WART-Core 8, SignalR, OpenAPI with Scalar |
+| Front end | React 19, TypeScript 6, Vite 8, Zustand 5, `@microsoft/signalr` 11 |
+| 3D | three.js r187, React Three Fiber 9, drei 10, postprocessing |
+| Tests and tooling | xUnit v3 on Microsoft Testing Platform, Vitest 5, ESLint 10 |
+
+## Contributing
+
+Contributions are welcome. Fork the repository, make your change on a branch and open a pull request. For bugs and ideas, [open an issue](https://github.com/engineering87/reactive-orb/issues).
+
+New to the workflow? GitHub's guides on [setting up Git](https://docs.github.com/en/get-started/getting-started-with-git/set-up-git) and [forking a repository](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo) cover the basics.
+
+## License
+
+ReactiveOrb is released under the [MIT License](LICENSE).
+
+## Contact
+
+For questions, write to francesco.delre[at]protonmail.com.

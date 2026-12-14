@@ -1,6 +1,44 @@
-@ReactiveOrb_HostAddress = http://localhost:5031
+@host = http://localhost:5031
 
-GET {{ReactiveOrb_HostAddress}}/weatherforecast/
-Accept: application/json
+### Health (not broadcast to the orb)
+GET {{host}}/health
 
-###
+### List resources -> GET event
+GET {{host}}/api/resources
+
+### Get one resource -> GET event (404 for a missing id)
+GET {{host}}/api/resources/1
+
+### Create a resource -> POST event (201)
+POST {{host}}/api/resources
+Content-Type: application/json
+
+{
+  "name": "Pulsar",
+  "mood": "excited",
+  "energy": 90
+}
+
+### Replace a resource -> PUT event
+PUT {{host}}/api/resources/1
+Content-Type: application/json
+
+{
+  "name": "Aurora Borealis",
+  "mood": "calm",
+  "energy": 30
+}
+
+### Partially update a resource -> PATCH event
+PATCH {{host}}/api/resources/2
+Content-Type: application/json
+
+{
+  "energy": 100
+}
+
+### Delete a resource -> DELETE event (204, then 404 once id 3 is gone)
+DELETE {{host}}/api/resources/3
+
+### Random status code -> watch the orb glitch on errors
+POST {{host}}/api/resources/chaos

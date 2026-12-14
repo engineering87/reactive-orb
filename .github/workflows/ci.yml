@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  # Every pushed branch, so work in progress is checked before a pull request exists.
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+# A newer push on the same branch cancels the run still in progress.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API (.NET)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: dotnet test --solution src/ReactiveOrb.slnx
+
+  sphere:
+    name: Sphere (React)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/ReactiveOrb.Sphere
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/ReactiveOrb.Sphere/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  image:
+    name: Container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: docker build --tag reactive-orb .
+      - name: Smoke test
+        run: |
+          docker run --detach --name orb --publish 8080:8080 reactive-orb
+          for i in $(seq 1 30); do curl --silent --fail http://localhost:8080/health && break; sleep 1; done
+          curl --silent --fail http://localhost:8080/ | grep --quiet '<div id="root">'
+          curl --silent --fail --request POST http://localhost:8080/auth/token | grep --quiet accessToken
+          curl --silent --fail http://localhost:8080/openapi/v1.json | grep --quiet x-wart
+      - name: Logs
+        if: always()
+        run: docker logs orb || true
+

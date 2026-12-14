@@ -1,0 +1,14 @@
+# Keep the build context small and free of local state.
+.git
+.github
+.vs
+.vscode
+docs
+**/node_modules
+**/dist
+**/bin
+**/obj
+**/wwwroot
+**/*.user
+**/.env.local
+**/.env.*.local

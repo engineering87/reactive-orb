@@ -1,0 +1,32 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /src/ReactiveOrb.Sphere
+    schedule:
+      interval: weekly
+    groups:
+      react-three:
+        patterns: ['three', '@types/three', '@react-three/*', 'postprocessing']
+      tooling:
+        patterns: ['eslint*', '@eslint/*', 'typescript*', 'vite', '@vitejs/*', 'vitest', 'globals', '@types/*']
+
+  - package-ecosystem: nuget
+    directory: /src
+    schedule:
+      interval: weekly
+    groups:
+      aspnetcore:
+        # Keep the Microsoft 10.0.x packages on the same patch release.
+        patterns: ['Microsoft.AspNetCore.*', 'Microsoft.Bcl.*']
+      testing:
+        patterns: ['xunit*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

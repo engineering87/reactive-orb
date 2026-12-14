@@ -398,3 +398,6 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# Front end copied next to the API for a single-origin run (see the Dockerfile)
+src/ReactiveOrb/wwwroot/

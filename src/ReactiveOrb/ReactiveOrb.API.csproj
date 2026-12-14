@@ -1,16 +1,27 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ReactiveOrb.API</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UserSecretsId>reactive-orb-api</UserSecretsId>
     <PackageProjectUrl>https://github.com/engineering87/reactive-orb</PackageProjectUrl>
     <RepositoryUrl>https://github.com/engineering87/reactive-orb</RepositoryUrl>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Swashbuckle.AspNetCore" Version="7.2.0" />
-    <PackageReference Include="WART-Core" Version="5.3.4" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageReference Include="Scalar.AspNetCore" Version="3.5.0" />
+    <PackageReference Include="WART-Core" Version="8.0.0" />
+    <!-- Transitive dependency of WART-Core (via IdentityModel): pinned to the patched version (GHSA-jhxf-6qff-p2jg). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ReactiveOrb.API.Tests" />
   </ItemGroup>
 
 </Project>

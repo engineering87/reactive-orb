@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="ReactiveOrb/ReactiveOrb.API.csproj" />
+  <Project Path="ReactiveOrb.API.Tests/ReactiveOrb.API.Tests.csproj" />
+  <Project Path="ReactiveOrb.Sphere/ReactiveOrb.Sphere.esproj">
+    <Build Project="false" />
+  </Project>
+</Solution>
