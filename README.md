@@ -144,7 +144,7 @@ npm test
 npm run build
 ```
 
-[src/ReactiveOrb.slnx](src/ReactiveOrb.slnx) opens both projects in Visual Studio (the front end needs the *JavaScript and TypeScript* workload): set *ReactiveOrb.API* and *ReactiveOrb.Sphere* as multiple startup projects. CI runs the tests, the linter and the production build on pushes to `main` and on every pull request, and Dependabot proposes updates for NuGet, npm and GitHub Actions.
+[src/ReactiveOrb.slnx](src/ReactiveOrb.slnx) opens both projects in Visual Studio (the front end needs the *JavaScript and TypeScript* workload): set *ReactiveOrb.API* and *ReactiveOrb.Sphere* as multiple startup projects. CI runs the tests, the linter and the production build on every push and pull request, and Dependabot proposes updates for NuGet, npm and GitHub Actions.
 
 ### Stack
 

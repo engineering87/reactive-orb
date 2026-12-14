@@ -1,9 +1,16 @@
 name: CI
 
 on:
+  # Every pushed branch, so work in progress is checked before a pull request exists.
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
+  workflow_dispatch:
+
+# A newer push on the same branch cancels the run still in progress.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
