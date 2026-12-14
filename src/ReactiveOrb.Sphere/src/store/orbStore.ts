@@ -2,7 +2,17 @@ import { create } from 'zustand';
 import { excite, orbDynamics, resetDynamics } from '../lib/dynamics';
 import { isFailure, isKnownMethod, METHODS, type Method } from '../lib/methods';
 import type { OrbEvent } from '../lib/orbEvent';
-import { createPort, initialPorts, MAX_PORTS, normalizeRoute, OTHER_PORT_KEY, portKey, type Port } from '../lib/routes';
+import {
+  createPort,
+  DEMO_ENDPOINTS,
+  findPort,
+  MAX_PORTS,
+  normalizeRoute,
+  OTHER_PORT_KEY,
+  portsFor,
+  type Endpoint,
+  type Port,
+} from '../lib/routes';
 
 export type Mode = 'live' | 'demo';
 export type ConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'offline' | 'disabled';
@@ -18,6 +28,8 @@ export interface OrbState {
   counts: Record<Method | 'OTHER', number>;
   /** Endpoints of the service, in ring order. */
   ports: Port[];
+  /** Endpoints declared by the live service (its OpenAPI document), `null` until known. */
+  catalog: Endpoint[] | null;
   total: number;
   failures: number;
   /** Calls per second over the last minute; the last item is the current second. */
@@ -31,6 +43,7 @@ export interface OrbState {
   setMode: (mode: Mode) => void;
   setConnection: (connection: ConnectionState, error?: string | null) => void;
   setTraffic: (traffic: Partial<OrbState['traffic']>) => void;
+  setCatalog: (catalog: Endpoint[]) => void;
   reset: () => void;
 }
 
@@ -52,12 +65,20 @@ export function advanceTimeline(timeline: readonly number[], start: number, now:
   };
 }
 
+/**
+ * The ports to start from: the simulated API in demo mode, the endpoints the service
+ * declares in live mode. Endpoints nobody declared are added as they are called.
+ */
+function startPorts(mode: Mode, catalog: readonly Endpoint[] | null): Port[] {
+  return portsFor(mode === 'demo' ? DEMO_ENDPOINTS : (catalog ?? []));
+}
+
 /** Everything the panels show, as it is before the first call. */
-function emptyData(now = Date.now()) {
+function emptyData(mode: Mode, catalog: readonly Endpoint[] | null, now = Date.now()) {
   return {
     events: [] as OrbEvent[],
     counts: emptyCounts(),
-    ports: initialPorts(),
+    ports: startPorts(mode, catalog),
     total: 0,
     failures: 0,
     timeline: Array.from({ length: TIMELINE_SECONDS }, () => 0),
@@ -70,15 +91,19 @@ function initialMode(): Mode {
   return new URLSearchParams(window.location.search).get('mode') === 'demo' ? 'demo' : 'live';
 }
 
-export const useOrbStore = create<OrbState>()((set) => ({
-  mode: initialMode(),
+const startMode = initialMode();
+
+export const useOrbStore = create<OrbState>()((set, get) => ({
+  mode: startMode,
   connection: 'connecting',
   connectionError: null,
-  ...emptyData(),
+  catalog: null,
+  ...emptyData(startMode, null),
   traffic: { enabled: false, rate: 4 },
 
   ingest: (event, now = Date.now()) => {
-    excite(orbDynamics, event);
+    const routed = routeCall(get().ports, event);
+    excite(orbDynamics, event, routed.key);
     set((state) => {
       const key = isKnownMethod(event.method) ? event.method : 'OTHER';
       const { timeline, timelineStart } = advanceTimeline(state.timeline, state.timelineStart, now);
@@ -86,7 +111,7 @@ export const useOrbStore = create<OrbState>()((set) => ({
       return {
         events: [event, ...state.events].slice(0, FEED_SIZE),
         counts: { ...state.counts, [key]: state.counts[key] + 1 },
-        ports: recordCall(state.ports, event),
+        ports: routed.ports,
         total: state.total + 1,
         failures: state.failures + (isFailure(event.status) ? 1 : 0),
         timeline,
@@ -102,43 +127,73 @@ export const useOrbStore = create<OrbState>()((set) => ({
     set((state) => {
       if (state.mode === mode) return state;
       resetDynamics(orbDynamics);
-      return { mode, traffic: { ...state.traffic, enabled: false }, ...emptyData() };
+      return { mode, traffic: { ...state.traffic, enabled: false }, ...emptyData(mode, state.catalog) };
     }),
 
   setConnection: (connection, error = null) => set({ connection, connectionError: error }),
 
   setTraffic: (traffic) => set((state) => ({ traffic: { ...state.traffic, ...traffic } })),
 
+  setCatalog: (catalog) =>
+    set((state) => ({
+      catalog,
+      ports: state.mode === 'live' ? mergePorts(portsFor(catalog), state.ports) : state.ports,
+    })),
+
   reset: () => {
     resetDynamics(orbDynamics);
-    set(emptyData());
+    const { mode, catalog } = get();
+    set(emptyData(mode, catalog));
   },
 }));
 
 /**
- * Counts the call on its port. Unknown endpoints get a port of their own while there is
- * room on the ring, then they share a generic one.
+ * Finds the port of a call and counts it there. A call that matches no declared endpoint
+ * gets a port of its own while there is room on the ring, then they share a generic one.
  */
-export function recordCall(ports: readonly Port[], event: OrbEvent): Port[] {
-  let key = portKey(event.method, event.path);
-  let next = ports.slice();
-  let index = next.findIndex((p) => p.key === key);
+export function routeCall(ports: readonly Port[], event: OrbEvent): { ports: Port[]; key: string } {
+  const next = ports.slice();
+  let index = findPort(next, event.method, event.path);
 
   if (index < 0) {
-    if (next.length < MAX_PORTS - 1) {
-      next = [...next, createPort(event.method.toUpperCase(), normalizeRoute(event.path))];
-    } else if (!next.some((p) => p.key === OTHER_PORT_KEY)) {
-      next = [...next, { ...createPort('*', 'other'), key: OTHER_PORT_KEY }];
+    const room = next.filter((p) => p.key !== OTHER_PORT_KEY).length < MAX_PORTS - 1;
+    if (room) {
+      next.push(createPort(event.method, normalizeRoute(event.path)));
+      index = next.length - 1;
+    } else {
+      index = next.findIndex((p) => p.key === OTHER_PORT_KEY);
+      if (index < 0) {
+        next.push({ ...createPort('*', 'other'), key: OTHER_PORT_KEY });
+        index = next.length - 1;
+      }
     }
-    key = next.some((p) => p.key === key) ? key : OTHER_PORT_KEY;
-    index = next.findIndex((p) => p.key === key);
   }
 
-  const port = next[index];
-  if (port) {
-    next[index] = { ...port, count: port.count + 1, lastStatus: event.status, lastAt: event.timestamp };
+  const port = next[index]!;
+  next[index] = { ...port, count: port.count + 1, lastStatus: event.status, lastAt: event.timestamp };
+  return { ports: next, key: port.key };
+}
+
+/** Counts the call on its port (see {@link routeCall}). */
+export function recordCall(ports: readonly Port[], event: OrbEvent): Port[] {
+  return routeCall(ports, event).ports;
+}
+
+/**
+ * Lays the declared endpoints out on the ring, keeping the counts of the calls already seen
+ * and the ports discovered from traffic that the catalog does not list.
+ */
+export function mergePorts(declared: readonly Port[], current: readonly Port[]): Port[] {
+  const byKey = new Map(current.map((p) => [p.key, p]));
+  const merged = declared.map((p) => byKey.get(p.key) ?? p);
+  const known = new Set(merged.map((p) => p.key));
+  for (const port of current) {
+    if (known.has(port.key) || port.key === OTHER_PORT_KEY) continue;
+    if (merged.length < MAX_PORTS - 1) merged.push(port);
   }
-  return next;
+  const other = byKey.get(OTHER_PORT_KEY);
+  if (other) merged.push(other);
+  return merged;
 }
 
 /** Calls per second, averaged over the last few seconds of the timeline. */

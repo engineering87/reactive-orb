@@ -73,8 +73,11 @@ export function createDynamics(): OrbDynamics {
   };
 }
 
-/** Starts the animation of one call and injects its load into the core. */
-export function excite(dynamics: OrbDynamics, event: OrbEvent): void {
+/**
+ * Starts the animation of one call and injects its load into the core.
+ * `port` is the key of the port the call goes through (see the store's `routeCall`).
+ */
+export function excite(dynamics: OrbDynamics, event: OrbEvent, port = portKey(event.method, event.path)): void {
   const failed = isFailure(event.status);
   const known = isKnownMethod(event.method);
   const base = known ? METHOD_INFO[event.method].energy : 0.2;
@@ -94,7 +97,7 @@ export function excite(dynamics: OrbDynamics, event: OrbEvent): void {
   callId += 1;
   dynamics.calls.push({
     id: callId,
-    port: portKey(event.method, event.path),
+    port,
     color: known ? METHOD_INFO[event.method].color : '#94a3b8',
     responseColor: responseColor(event.status),
     failed,

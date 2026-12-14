@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
   // so the browser talks to a single origin and needs neither CORS nor a trusted certificate.
   const apiTarget = env.REACTIVE_ORB_API || 'http://localhost:5031';
   const hubPath = env.VITE_HUB_PATH || '/ReactiveOrbHub';
+  const openApiPath = env.VITE_OPENAPI_PATH || '/openapi/v1.json';
 
   return {
     plugins: [react()],
@@ -18,6 +19,7 @@ export default defineConfig(({ mode }) => {
         '/api': { target: apiTarget, changeOrigin: true },
         '/auth': { target: apiTarget, changeOrigin: true },
         '/health': { target: apiTarget, changeOrigin: true },
+        [openApiPath]: { target: apiTarget, changeOrigin: true },
         [hubPath]: { target: apiTarget, changeOrigin: true, ws: true },
       },
     },

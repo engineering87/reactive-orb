@@ -23,7 +23,7 @@ if (string.IsNullOrWhiteSpace(jwtKey))
         "'dotnet user-secrets set ReactiveOrb:JwtKey <key>' or the ReactiveOrb__JwtKey environment variable.");
 }
 
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddWartExtension());
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ResourceStore>();

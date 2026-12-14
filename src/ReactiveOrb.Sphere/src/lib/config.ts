@@ -6,5 +6,8 @@ export const HUB_PATH = import.meta.env.VITE_HUB_PATH || '/ReactiveOrbHub';
 
 export const HUB_URL = `${API_URL}${HUB_PATH}`;
 
+/** Where the service publishes its OpenAPI document: the endpoints drawn around the core. */
+export const OPENAPI_PATH = import.meta.env.VITE_OPENAPI_PATH || '/openapi/v1.json';
+
 /** Name of the monitored service, shown under the core. */
 export const SERVICE_NAME = import.meta.env.VITE_SERVICE_NAME || 'resource-service';

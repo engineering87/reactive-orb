@@ -23,7 +23,7 @@ It started as a WART demo and grew into a small, complete reference for wiring s
 
 ## Reading the display
 
-Each endpoint of the service owns a port on the outer ring, labelled with its route template, its call count and the status of its last call. Calls to `/api/resources/42` and `/api/resources/7` both land on `/resources/{id}`. If a client calls a route the display has never seen, a new port appears for it, up to twelve; past that, new routes share a single *other* port.
+Each endpoint of the service owns a port on the outer ring, labelled with its route template, its call count and the status of its last call. The ports come from the service's own OpenAPI document, so the ring shows the real API from the first second, and calls to `/api/resources/42` and `/api/resources/7` both land on `/resources/{id}`. If a client calls a route the document does not list, a new port appears for it, up to twelve; past that, new routes share a single *other* port.
 
 A call plays out in about a second. A beam leaves the port in the colour of the HTTP method and strikes the sphere, sending a ripple across its grid. The response beam then returns to the port in the colour of the outcome:
 
@@ -55,7 +55,7 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:50893>. The Vite dev server proxies `/api`, `/auth`, `/health` and the hub to the API, so there is no CORS or certificate setup. The `https` launch profile of the API also listens on port 5031, so the front end works with either profile.
+Open <http://localhost:50893>. The Vite dev server proxies `/api`, `/auth`, `/health`, the OpenAPI document and the hub to the API, so there is no CORS or certificate setup. The `https` launch profile of the API also listens on port 5031, so the front end works with either profile.
 
 If the API is not running, the top bar shows *API offline*, the dock is disabled and the page keeps retrying; it connects as soon as the API is up.
 
@@ -91,7 +91,7 @@ flowchart LR
 
 **API** ([src/ReactiveOrb](src/ReactiveOrb)). A Minimal API over an in-memory `resources` collection. The endpoint group calls `UseWart()`, so WART captures every request with its method, path and status code and broadcasts it on `/ReactiveOrbHub`. The hub accepts JWT bearer tokens only; in Development, `POST /auth/token` hands out viewer tokens that expire after an hour. An endpoint filter copies the status code of typed results onto the response before WART reads it, so a `404` or a `500` is reported as such.
 
-**Front end** ([src/ReactiveOrb.Sphere](src/ReactiveOrb.Sphere)). React 19 and TypeScript, built with Vite. It fetches a token, connects to the hub and reconnects on its own if the API restarts. Each event is mapped to its route template and port, recorded in a Zustand store for the panels, and queued as a call for the scene. WART reports a call once it has completed, so the scene replays its lifecycle (request, processing, response) instead of guessing at timing.
+**Front end** ([src/ReactiveOrb.Sphere](src/ReactiveOrb.Sphere)). React 19 and TypeScript, built with Vite. It fetches a token, connects to the hub and reconnects on its own if the API restarts. Once connected, it reads the service's OpenAPI document and lays out one port per operation. When operations carry the `x-wart: true` extension, only those are drawn: the ReactiveOrb API sets it on the endpoints it broadcasts, and an API without it gets a port for every operation. Each event is matched to the template of its port (`/users/alice` lands on `/users/{userName}`), recorded in a Zustand store for the panels, and queued as a call for the scene. This API maps its document in Development only, like the ASP.NET Core template; a service that publishes none still works: its ports are discovered from the traffic, with numeric and GUID segments read as `{id}`. WART reports a call once it has completed, so the scene replays its lifecycle (request, processing, response) instead of guessing at timing.
 
 **Scene.** The sphere, rings and beams are custom GLSL shaders with additive blending and bloom. The state they read (load, the calls in flight, error flicker) lives in a plain mutable object that `useFrame` reads on every frame, so a burst of events never re-renders a React component. The camera is framed into the space the side panels leave free. With `prefers-reduced-motion`, the hologram stops rotating, ignores the pointer and no longer flickers on errors; the beams still travel, since they are the data.
 
@@ -121,6 +121,7 @@ A resource has a `name` (required, up to 64 characters), a `mood` (`calm`, `curi
 | `ReactiveOrb:AllowedOrigins` | API | none; the http and https `localhost:50893` origins in Development | Origins allowed to call the API directly |
 | `VITE_API_URL` | front end | same origin | API base URL when it is not proxied |
 | `VITE_HUB_PATH` | front end | `/ReactiveOrbHub` | Path of the hub |
+| `VITE_OPENAPI_PATH` | front end | `/openapi/v1.json` | OpenAPI document whose operations become the ports |
 | `VITE_SERVICE_NAME` | front end | `resource-service` | Name shown under the core |
 | `REACTIVE_ORB_API` | dev server | `http://localhost:5031` | Target of the dev proxy |
 

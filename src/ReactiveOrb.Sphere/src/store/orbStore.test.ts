@@ -68,6 +68,32 @@ describe('orb store', () => {
     expect(orbDynamics.calls).toHaveLength(0);
   });
 
+  it('draws the endpoints of the live service once its catalog is known', () => {
+    useOrbStore.getState().setMode('live');
+    useOrbStore.getState().ingest(createDemoEvent('GET', '/api/things/7', 200));
+    useOrbStore.getState().setCatalog([
+      { method: 'POST', route: '/api/things' },
+      { method: 'GET', route: '/api/things/{thingId}' },
+    ]);
+
+    // The call already counted on a guessed template stays, next to the declared one.
+    expect(useOrbStore.getState().ports.map((p) => p.key)).toEqual([
+      'POST /api/things',
+      'GET /api/things/{thingId}',
+      'GET /api/things/{id}',
+    ]);
+
+    // After a reset only the declared endpoints remain, and calls land on them.
+    useOrbStore.getState().reset();
+    useOrbStore.getState().ingest(createDemoEvent('GET', '/api/things/8', 200));
+    const ports = useOrbStore.getState().ports;
+    expect(ports.map((p) => [p.key, p.count])).toEqual([
+      ['POST /api/things', 0],
+      ['GET /api/things/{thingId}', 1],
+    ]);
+    expect(orbDynamics.calls.at(-1)?.port).toBe('GET /api/things/{thingId}');
+  });
+
   it('drops the calls in flight on reset', () => {
     useOrbStore.getState().ingest(createDemoEvent('POST', '/api/resources', 201));
     expect(orbDynamics.calls.length).toBeGreaterThan(0);

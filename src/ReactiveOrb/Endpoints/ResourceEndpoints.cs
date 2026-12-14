@@ -3,7 +3,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using ReactiveOrb.API.Models;
 using ReactiveOrb.API.Services;
-using WART_Core.Middleware;
 
 namespace ReactiveOrb.API.Endpoints;
 
@@ -29,7 +28,7 @@ public static class ResourceEndpoints
     {
         var group = app.MapGroup("/api/resources")
             .WithTags("Resources")
-            .UseWart()
+            .BroadcastWithWart()
             .AddEndpointFilter<StatusCodePropagationFilter>();
 
         group.MapGet("/", GetAll)
