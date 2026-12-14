@@ -1,8 +1,23 @@
-# React + Vite
+# ReactiveOrb.Sphere
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The frontend of ReactiveOrb: a React 19 + TypeScript app that renders a holographic view of the service with React Three Fiber and listens to the WART SignalR hub. See the [main README](../../README.md) for the full picture.
 
-Currently, two official plugins are available:
+```bash
+npm install
+npm run dev        # http://localhost:50893, proxies the API on http://localhost:5031
+npm run build      # type-check and production build into dist/
+npm run lint
+npm test
+```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `src/scene/` | The 3D scene: holographic core, HUD rings, endpoint ports and call beams, framing, post-processing and the GLSL shaders |
+| `src/components/` | The glass HUD: top bar, telemetry, event feed, control dock |
+| `src/hooks/` | SignalR connection, traffic generator, keyboard shortcuts |
+| `src/lib/` | Event parsing, route templates, the call lifecycle and load model, method colours, API calls and the demo simulator |
+| `src/store/` | Zustand store with counters, the feed and the calls-per-second timeline |
+
+The state of the core (`src/lib/dynamics.ts`) is mutated outside React and read in `useFrame`, so incoming events never re-render the canvas.

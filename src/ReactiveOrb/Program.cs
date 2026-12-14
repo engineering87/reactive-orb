@@ -1,47 +1,76 @@
-// (c) 2024 Francesco Del Re <francesco.delre.87@gmail.com>
+// (c) 2024-2026 Francesco Del Re <francesco.delre.87@gmail.com>
 // This code is licensed under MIT license (see LICENSE.txt for details)
+using ReactiveOrb.API.Endpoints;
+using ReactiveOrb.API.Services;
+using Scalar.AspNetCore;
+using WART_Core.Enum;
 using WART_Core.Middleware;
+
+const string CorsPolicy = "OrbClients";
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+var settings = builder.Configuration.GetSection("ReactiveOrb");
+var hubName = settings["HubName"] ?? "ReactiveOrbHub";
+var allowedOrigins = settings.GetSection("AllowedOrigins").Get<string[]>() ?? [];
+var demoTokensEnabled = settings.GetValue<bool>("DemoTokens:Enabled");
+var jwtKey = settings["JwtKey"];
 
-builder.Services.AddControllers();
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
-
-// Add Wart Middleware
-builder.Services.AddWartMiddleware();
-
-builder.Services.AddCors(options =>
+if (string.IsNullOrWhiteSpace(jwtKey))
 {
-    options.AddPolicy("AllowAll", policy =>
-    {
-        policy.AllowAnyOrigin()
-              .AllowAnyMethod()
-              .AllowAnyHeader();
-    });
-});
+    throw new InvalidOperationException(
+        "ReactiveOrb:JwtKey is missing. Set a key of at least 32 bytes, for example with " +
+        "'dotnet user-secrets set ReactiveOrb:JwtKey <key>' or the ReactiveOrb__JwtKey environment variable.");
+}
+
+builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ResourceStore>();
+builder.Services.AddSingleton(sp => new DemoTokenService(jwtKey, sp.GetRequiredService<TimeProvider>()));
+
+// WART: forwards every API call to a JWT-protected SignalR hub the orb listens to.
+builder.Services.AddWartMiddleware(HubType.JwtAuthentication, jwtKey);
+
+// SignalR sends credentials, so the origins must be listed explicitly (no AllowAnyOrigin).
+builder.Services.AddCors(options => options.AddPolicy(CorsPolicy, policy => policy
+    .WithOrigins(allowedOrigins)
+    .AllowAnyMethod()
+    .AllowAnyHeader()
+    .AllowCredentials()));
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
 if (app.Environment.IsDevelopment())
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
+    app.MapOpenApi();
+    app.MapScalarApiReference(options => options.WithTitle("ReactiveOrb API"));
 }
 
-app.UseHttpsRedirection();
+app.UseCors(CorsPolicy);
 
-app.UseAuthorization();
+app.MapGet("/health", () => TypedResults.Ok(new { status = "healthy", hub = $"/{hubName}" }))
+    .WithTags("System")
+    .ExcludeFromWart();
 
-app.MapControllers();
+if (demoTokensEnabled)
+{
+    // Stands in for a real identity provider: hands out short-lived viewer tokens for the hub.
+    app.MapPost("/auth/token", (DemoTokenService tokens) => TypedResults.Ok(tokens.Issue("orb-viewer")))
+        .WithTags("System")
+        .WithSummary("Issues a short-lived demo token for the SignalR hub.")
+        .ExcludeFromWart();
+}
 
-app.UseCors("AllowAll");
+app.MapResourceEndpoints();
 
-// Enable Wart
-app.UseWartMiddleware("ReactiveOrbHub");
+// Maps the JWT-protected WART hub the frontend connects to.
+app.UseWartMiddleware(hubName, HubType.JwtAuthentication);
 
 app.Run();
+
+/// <summary>Entry point, exposed for the integration tests.</summary>
+public partial class Program;
