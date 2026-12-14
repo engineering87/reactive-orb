@@ -19,7 +19,7 @@ COPY src/ReactiveOrb/ src/ReactiveOrb/
 RUN dotnet publish src/ReactiveOrb/ReactiveOrb.API.csproj -c Release -o /app --no-restore
 
 # 3. Runtime: ASP.NET Core only, as the non-root user of the base image.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 COPY --from=api /app ./
 COPY --from=web /web/dist ./wwwroot
