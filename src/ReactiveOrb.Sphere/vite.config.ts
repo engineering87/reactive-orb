@@ -7,8 +7,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   // Where the ASP.NET Core API runs during development. The dev server proxies to it,
   // so the browser talks to a single origin and needs neither CORS nor a trusted certificate.
-  const apiTarget = env.REACTIVE_ORB_API ?? 'http://localhost:5031';
-  const hubPath = env.VITE_HUB_PATH ?? '/ReactiveOrbHub';
+  const apiTarget = env.REACTIVE_ORB_API || 'http://localhost:5031';
+  const hubPath = env.VITE_HUB_PATH || '/ReactiveOrbHub';
 
   return {
     plugins: [react()],

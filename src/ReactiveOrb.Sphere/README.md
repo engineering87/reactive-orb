@@ -1,6 +1,6 @@
 # ReactiveOrb.Sphere
 
-The frontend of ReactiveOrb: a React 19 + TypeScript app that renders a holographic view of the service with React Three Fiber and listens to the WART SignalR hub. See the [main README](../../README.md) for the full picture.
+The front end of ReactiveOrb: a React 19 + TypeScript app that renders a holographic view of the service with React Three Fiber and listens to the WART SignalR hub. See the [main README](../../README.md) for the full picture.
 
 ```bash
 npm install

@@ -7,15 +7,13 @@ import { MathUtils, PerspectiveCamera, Vector2, type Group } from 'three';
 import { Backdrop } from './Backdrop';
 import { CallBeams } from './CallBeams';
 import { HoloCore } from './HoloCore';
+import { motionState, useReducedMotion } from './motion';
 import { coreState } from './palette';
 import { HudRings } from './HudRings';
 import { LabelProjector, SceneLabels } from './PortLabels';
 import { frameScene } from './viewport';
 
 const FOV = 38;
-
-const prefersReducedMotion =
-  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** Post-processing: bloom for the hologram glow, a chromatic split on errors, grain and vignette. */
 function Effects() {
@@ -25,7 +23,7 @@ function Effects() {
   useFrame(() => {
     const effect = aberrationRef.current;
     if (!effect) return;
-    const amount = 0.0003 + coreState.glitch * 0.005;
+    const amount = 0.0003 + (motionState.reduced ? 0 : coreState.glitch * 0.005);
     effect.offset.set(amount, amount * 0.6);
   });
 
@@ -65,7 +63,7 @@ function ParallaxRig({ children }: { children: ReactNode }) {
 
   useFrame((state, delta) => {
     const group = ref.current;
-    if (!group || prefersReducedMotion) return;
+    if (!group || motionState.reduced) return;
     const k = 1 - Math.exp(-3 * delta);
     group.rotation.y = MathUtils.lerp(group.rotation.y, state.pointer.x * 0.12, k);
     group.rotation.x = MathUtils.lerp(group.rotation.x, -state.pointer.y * 0.08, k);
@@ -76,7 +74,9 @@ function ParallaxRig({ children }: { children: ReactNode }) {
 
 /** The 3D stage: the service core, its HUD rings, its ports and the calls between them. */
 export function OrbScene() {
-  const [dpr, setDpr] = useState(1.5);
+  useReducedMotion();
+  // Start below the device's ratio and let the monitor raise or lower it from the measured frame rate.
+  const [dpr, setDpr] = useState(() => Math.min(1.5, window.devicePixelRatio || 1));
 
   return (
     <>
@@ -85,6 +85,7 @@ export function OrbScene() {
         dpr={dpr}
         camera={{ position: [0, 0, 16], fov: FOV, near: 0.1, far: 200 }}
         gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}
+        role="img"
         aria-label="Hologram of the service and the calls it receives"
       >
         <PerformanceMonitor onIncline={() => setDpr(Math.min(2, window.devicePixelRatio))} onDecline={() => setDpr(1)} />

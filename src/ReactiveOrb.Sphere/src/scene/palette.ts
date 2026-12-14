@@ -16,7 +16,19 @@ export const sceneColor = {
 };
 
 /** Smoothed values of the core, written by the core and read by the HUD and the effects. */
-export const coreState = { energy: 0, glitch: 0, online: true };
+export const coreState = { energy: 0, glitch: 0 };
+
+const parsed = new Map<string, Color>();
+
+/** A colour parsed once and reused: the scene asks for the same few colours every frame. */
+export function colorOf(css: string): Color {
+  let color = parsed.get(css);
+  if (!color) {
+    color = new Color(css);
+    parsed.set(css, color);
+  }
+  return color;
+}
 
 const scratch = new Color();
 

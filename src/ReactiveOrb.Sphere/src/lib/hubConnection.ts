@@ -27,6 +27,11 @@ export async function getAccessToken(): Promise<string> {
   return token.accessToken;
 }
 
+/** Forgets the cached token, so the next connection attempt asks for a fresh one. */
+export function invalidateToken(): void {
+  cachedToken = null;
+}
+
 /** Retries forever, backing off from immediately up to every 10 seconds. */
 const retryForever: IRetryPolicy = {
   nextRetryDelayInMilliseconds: ({ previousRetryCount }) => Math.min(10_000, previousRetryCount === 0 ? 0 : 1_000 * 2 ** Math.min(previousRetryCount, 4)),

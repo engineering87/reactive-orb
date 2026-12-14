@@ -1,5 +1,5 @@
 // (c) 2024-2026 Francesco Del Re <francesco.delre.87@gmail.com>
-// This code is licensed under MIT license (see LICENSE.txt for details)
+// This code is licensed under MIT license (see LICENSE for details)
 using ReactiveOrb.API.Endpoints;
 using ReactiveOrb.API.Services;
 using Scalar.AspNetCore;
@@ -56,7 +56,8 @@ app.MapGet("/health", () => TypedResults.Ok(new { status = "healthy", hub = $"/{
     .WithTags("System")
     .ExcludeFromWart();
 
-if (demoTokensEnabled)
+// Demo tokens are never served outside Development, whatever the configuration says.
+if (demoTokensEnabled && app.Environment.IsDevelopment())
 {
     // Stands in for a real identity provider: hands out short-lived viewer tokens for the hub.
     app.MapPost("/auth/token", (DemoTokenService tokens) => TypedResults.Ok(tokens.Issue("orb-viewer")))

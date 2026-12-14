@@ -37,7 +37,7 @@ Content-Type: application/json
   "energy": 100
 }
 
-### Delete a resource -> DELETE event (204)
+### Delete a resource -> DELETE event (204, then 404 once id 3 is gone)
 DELETE {{host}}/api/resources/3
 
 ### Random status code -> watch the orb glitch on errors

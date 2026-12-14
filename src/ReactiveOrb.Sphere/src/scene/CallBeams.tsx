@@ -6,6 +6,7 @@ import { colorForMethod } from '../lib/methods';
 import { MAX_PORTS } from '../lib/routes';
 import { useOrbStore } from '../store/orbStore';
 import { CORE_RADIUS, placePort, portIndex } from './layout';
+import { colorOf } from './palette';
 import { beamFragmentShader, holoVertexShader } from './shaders';
 
 const BEAM_WIDTH = 0.14;
@@ -65,7 +66,7 @@ export function CallBeams() {
         const flash = Math.max(leave * 0.8, back);
         if (flash > flashes.current[index]!) {
           flashes.current[index] = flash;
-          flashColors.current[index]!.set(back > leave ? call.responseColor : call.color);
+          flashColors.current[index]!.copy(colorOf(back > leave ? call.responseColor : call.color));
         }
       }
 
@@ -75,7 +76,7 @@ export function CallBeams() {
         placeBeam(beam, { sx: port.x, sy: port.y, ex: ux * SURFACE, ey: uy * SURFACE });
         u.uHead.value = 1 - Math.pow(1 - t, 2);
         u.uOpacity.value = 0.9 * Math.min(1, call.strength);
-        u.uColor.value.set(call.color);
+        u.uColor.value.copy(colorOf(call.color));
         beam.visible = true;
       } else if (call.age >= CALL_TIMING.respond && call.age < CALL_TIMING.done) {
         // Response: core → port, coloured by its status.
@@ -83,7 +84,7 @@ export function CallBeams() {
         placeBeam(beam, { sx: ux * SURFACE, sy: uy * SURFACE, ex: port.x, ey: port.y });
         u.uHead.value = t * t;
         u.uOpacity.value = 0.8;
-        u.uColor.value.set(call.responseColor);
+        u.uColor.value.copy(colorOf(call.responseColor));
         beam.visible = true;
       } else {
         beam.visible = false;
@@ -105,7 +106,7 @@ export function CallBeams() {
       marker.rotation.z = place.angle + Math.PI / 4;
       marker.scale.setScalar(1 + flash * 0.9);
       const material = marker.material as MeshBasicMaterial;
-      scratch.set(colorForMethod(port.method)).multiplyScalar(0.55);
+      scratch.copy(colorOf(colorForMethod(port.method))).multiplyScalar(0.55);
       material.color.copy(scratch).lerp(flashScratch.copy(flashColors.current[i]!).multiplyScalar(2.2), flash);
     }
   });

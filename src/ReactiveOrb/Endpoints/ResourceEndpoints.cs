@@ -1,5 +1,5 @@
 // (c) 2024-2026 Francesco Del Re <francesco.delre.87@gmail.com>
-// This code is licensed under MIT license (see LICENSE.txt for details)
+// This code is licensed under MIT license (see LICENSE for details)
 using Microsoft.AspNetCore.Http.HttpResults;
 using ReactiveOrb.API.Models;
 using ReactiveOrb.API.Services;
@@ -68,20 +68,24 @@ public static class ResourceEndpoints
     internal static Results<Ok<OrbResource>, NotFound> GetById(int id, ResourceStore store) =>
         store.Get(id) is { } resource ? TypedResults.Ok(resource) : TypedResults.NotFound();
 
-    internal static Results<Created<OrbResource>, ValidationProblem> Create(OrbResourceInput input, ResourceStore store)
+    internal static Results<Created<OrbResource>, ValidationProblem, ProblemHttpResult> Create(OrbResourceInput input, ResourceStore store)
     {
-        if (Validate(input.Name) is { } problem)
+        if (Validate(input.Name, input.Mood, nameRequired: true) is { } problem)
         {
             return problem;
         }
 
-        var resource = store.Create(input);
-        return TypedResults.Created($"/api/resources/{resource.Id}", resource);
+        return store.Create(input) is { } resource
+            ? TypedResults.Created($"/api/resources/{resource.Id}", resource)
+            : TypedResults.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "The store is full",
+                detail: $"The demo keeps at most {ResourceStore.Capacity} resources. Delete some first.");
     }
 
     internal static Results<Ok<OrbResource>, NotFound, ValidationProblem> Replace(int id, OrbResourceInput input, ResourceStore store)
     {
-        if (Validate(input.Name) is { } problem)
+        if (Validate(input.Name, input.Mood, nameRequired: true) is { } problem)
         {
             return problem;
         }
@@ -89,8 +93,15 @@ public static class ResourceEndpoints
         return store.Replace(id, input) is { } resource ? TypedResults.Ok(resource) : TypedResults.NotFound();
     }
 
-    internal static Results<Ok<OrbResource>, NotFound> Patch(int id, OrbResourcePatch patch, ResourceStore store) =>
-        store.Patch(id, patch) is { } resource ? TypedResults.Ok(resource) : TypedResults.NotFound();
+    internal static Results<Ok<OrbResource>, NotFound, ValidationProblem> Patch(int id, OrbResourcePatch patch, ResourceStore store)
+    {
+        if (Validate(patch.Name, patch.Mood, nameRequired: false) is { } problem)
+        {
+            return problem;
+        }
+
+        return store.Patch(id, patch) is { } resource ? TypedResults.Ok(resource) : TypedResults.NotFound();
+    }
 
     internal static Results<NoContent, NotFound> Delete(int id, ResourceStore store) =>
         store.Delete(id) ? TypedResults.NoContent() : TypedResults.NotFound();
@@ -103,8 +114,30 @@ public static class ResourceEndpoints
             : TypedResults.Problem(statusCode: status, title: "Chaos happened", detail: "A random failure generated on purpose.");
     }
 
-    private static ValidationProblem? Validate(string? name) =>
-        string.IsNullOrWhiteSpace(name)
-            ? TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["The name is required."] })
-            : null;
+    /// <summary>
+    /// Checks a name and a mood. <paramref name="nameRequired"/> is true for POST and PUT, false for PATCH,
+    /// where both fields may be omitted but not sent blank.
+    /// </summary>
+    private static ValidationProblem? Validate(string? name, string? mood, bool nameRequired)
+    {
+        var errors = new Dictionary<string, string[]>();
+
+        if (name is null ? nameRequired : string.IsNullOrWhiteSpace(name))
+        {
+            errors["name"] = ["The name is required."];
+        }
+        else if (name?.Trim().Length > ResourceStore.NameMaxLength)
+        {
+            errors["name"] = [$"The name can be at most {ResourceStore.NameMaxLength} characters long."];
+        }
+
+        // Creating or replacing: a blank mood means "pick one". Patching: a blank mood is a mistake.
+        var moodGiven = nameRequired ? !string.IsNullOrWhiteSpace(mood) : mood is not null;
+        if (moodGiven && !ResourceStore.IsKnownMood(mood!))
+        {
+            errors["mood"] = [$"The mood must be one of: {string.Join(", ", ResourceStore.Moods)}."];
+        }
+
+        return errors.Count > 0 ? TypedResults.ValidationProblem(errors) : null;
+    }
 }

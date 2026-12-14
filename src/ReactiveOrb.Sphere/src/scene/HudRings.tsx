@@ -29,8 +29,11 @@ export function HudRings() {
   );
 
   useFrame((state, delta) => {
-    const events = useOrbStore.getState().events.slice(0, RECENT_CALLS);
-    const errorRate = events.length === 0 ? 0 : events.filter((e) => isFailure(e.status)).length / events.length;
+    const { events } = useOrbStore.getState();
+    const recent = Math.min(events.length, RECENT_CALLS);
+    let failed = 0;
+    for (let i = 0; i < recent; i++) if (isFailure(events[i]!.status)) failed++;
+    const errorRate = recent === 0 ? 0 : failed / recent;
 
     uniforms.uTime.value = state.clock.elapsedTime;
     uniforms.uEnergy.value = coreState.energy;

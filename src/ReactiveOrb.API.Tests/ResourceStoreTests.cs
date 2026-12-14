@@ -13,8 +13,8 @@ public sealed class ResourceStoreTests
     [Fact]
     public void Create_assigns_increasing_ids_and_clamps_energy()
     {
-        var a = _store.Create(new OrbResourceInput("  Vega ", "CALM", 250));
-        var b = _store.Create(new OrbResourceInput("Rigel", null, -5));
+        var a = _store.Create(new OrbResourceInput("  Vega ", "CALM", 250))!;
+        var b = _store.Create(new OrbResourceInput("Rigel", null, -5))!;
 
         Assert.True(b.Id > a.Id);
         Assert.Equal("Vega", a.Name);
@@ -51,4 +51,34 @@ public sealed class ResourceStoreTests
         Assert.True(_store.Delete(2));
         Assert.Null(_store.Get(2));
     }
+
+    [Fact]
+    public void Create_refuses_new_items_once_the_store_is_full()
+    {
+        while (_store.GetAll().Count < ResourceStore.Capacity)
+        {
+            Assert.NotNull(_store.Create(new OrbResourceInput("Filler", null, null)));
+        }
+
+        Assert.Null(_store.Create(new OrbResourceInput("One too many", null, null)));
+    }
+
+    [Fact]
+    public void Replace_never_brings_back_a_deleted_resource()
+    {
+        Parallel.For(0, 200, _ =>
+        {
+            var id = _store.Create(new OrbResourceInput("Racer", null, null))!.Id;
+            Parallel.Invoke(
+                () => _store.Delete(id),
+                () => _store.Replace(id, new OrbResourceInput("Back", null, null)));
+            Assert.Null(_store.Get(id));
+        });
+    }
+
+    [Theory]
+    [InlineData("calm", true)]
+    [InlineData(" Dreamy ", true)]
+    [InlineData("grumpy", false)]
+    public void Known_moods_are_recognised(string mood, bool known) => Assert.Equal(known, ResourceStore.IsKnownMood(mood));
 }

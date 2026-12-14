@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { randomRequestKind, REQUEST_KINDS, type RequestKind } from '../lib/traffic';
+import { randomRequestKind, type RequestKind } from '../lib/traffic';
 import { METHOD_INFO, METHODS } from '../lib/methods';
 import { useOrbStore } from '../store/orbStore';
 import { useFire } from './useFire';
@@ -14,7 +14,8 @@ export function useTimelineTicker(): void {
 
 /** Fires random calls at the configured rate while the traffic generator is on. */
 export function useTrafficGenerator(): void {
-  const enabled = useOrbStore((s) => s.traffic.enabled);
+  // In live mode the generator pauses while the hub is down, and resumes with it.
+  const enabled = useOrbStore((s) => s.traffic.enabled && (s.mode === 'demo' || s.connection === 'connected'));
   const rate = useOrbStore((s) => s.traffic.rate);
   const fire = useFire();
   const fireRef = useRef(fire);
@@ -60,7 +61,7 @@ export function useKeyboardShortcuts(): void {
       const kind = KEY_TO_KIND.get(key);
       const store = useOrbStore.getState();
 
-      if (kind && REQUEST_KINDS.includes(kind)) {
+      if (kind) {
         fire(kind);
       } else if (key === 't') {
         store.setTraffic({ enabled: !store.traffic.enabled });

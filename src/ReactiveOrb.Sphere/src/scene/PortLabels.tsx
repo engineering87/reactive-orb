@@ -1,11 +1,11 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useCallback, useRef, type CSSProperties } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Vector3, type Group } from 'three';
 import { SERVICE_NAME } from '../lib/config';
 import { colorForMethod, statusClass } from '../lib/methods';
 import { shortRoute } from '../lib/routes';
 import { useOrbStore } from '../store/orbStore';
-import { anchors, SERVICE_ANCHOR } from './labelAnchors';
+import { labelElements, placeLabel, SERVICE_ANCHOR } from './labelAnchors';
 import { CORE_RADIUS, PORT_RADIUS, placePort } from './layout';
 
 const LABEL_OFFSET = 0.22;
@@ -19,7 +19,7 @@ function labelSide(angle: number): 'top' | 'bottom' | 'left' | 'right' {
 
 /**
  * Lives inside the canvas, in the same group as the ports: projects where each label
- * belongs onto the screen, every frame.
+ * belongs and moves it there, in the same frame the canvas is drawn.
  */
 export function LabelProjector() {
   const ref = useRef<Group>(null);
@@ -31,10 +31,7 @@ export function LabelProjector() {
 
     const project = (key: string, x: number, y: number) => {
       point.set(x, y, 0).applyMatrix4(group.matrixWorld).project(camera);
-      const anchor = anchors.get(key) ?? { x: 0, y: 0 };
-      anchor.x = ((point.x + 1) / 2) * size.width;
-      anchor.y = ((1 - point.y) / 2) * size.height;
-      anchors.set(key, anchor);
+      placeLabel(key, ((point.x + 1) / 2) * size.width, ((1 - point.y) / 2) * size.height);
     };
 
     ports.forEach((port, i) => {
@@ -48,27 +45,15 @@ export function LabelProjector() {
   return <group ref={ref} />;
 }
 
-/** Moves the labels onto their anchors at display rate. */
-function useAnchoredElements() {
-  const elements = useRef(new Map<string, HTMLElement>());
-
-  useEffect(() => {
-    let frame = 0;
-    const tick = () => {
-      for (const [key, element] of elements.current) {
-        const anchor = anchors.get(key);
-        if (anchor) element.style.transform = `translate3d(${anchor.x.toFixed(1)}px, ${anchor.y.toFixed(1)}px, 0)`;
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, []);
-
-  return (key: string) => (element: HTMLElement | null) => {
-    if (element) elements.current.set(key, element);
-    else elements.current.delete(key);
-  };
+/** Registers a label element for {@link LabelProjector} to move. */
+function useLabelRegistry() {
+  return useCallback(
+    (key: string) => (element: HTMLElement | null) => {
+      if (element) labelElements.set(key, element);
+      else labelElements.delete(key);
+    },
+    [],
+  );
 }
 
 /**
@@ -79,7 +64,7 @@ export function SceneLabels() {
   const ports = useOrbStore((s) => s.ports);
   const connection = useOrbStore((s) => s.connection);
   const mode = useOrbStore((s) => s.mode);
-  const anchorRef = useAnchoredElements();
+  const anchorRef = useLabelRegistry();
   const state = mode === 'demo' ? 'simulated' : connection === 'connected' ? 'online' : connection;
 
   return (

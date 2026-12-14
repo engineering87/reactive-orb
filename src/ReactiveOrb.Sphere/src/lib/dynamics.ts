@@ -122,5 +122,13 @@ export function decay(dynamics: OrbDynamics, dt: number): void {
   }
 }
 
+/** Brings the core back to rest and drops the calls in flight. */
+export function resetDynamics(dynamics: OrbDynamics): void {
+  dynamics.energy = 0;
+  dynamics.glitch = 0;
+  for (const method of METHODS) dynamics.weights[method] = 0;
+  dynamics.calls = [];
+}
+
 /** The single, shared core. */
 export const orbDynamics: OrbDynamics = createDynamics();

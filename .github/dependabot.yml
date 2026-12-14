@@ -14,6 +14,12 @@ updates:
     directory: /src
     schedule:
       interval: weekly
+    groups:
+      aspnetcore:
+        # Keep the Microsoft 10.0.x packages on the same patch release.
+        patterns: ['Microsoft.AspNetCore.*', 'Microsoft.Bcl.*']
+      testing:
+        patterns: ['xunit*']
 
   - package-ecosystem: github-actions
     directory: /

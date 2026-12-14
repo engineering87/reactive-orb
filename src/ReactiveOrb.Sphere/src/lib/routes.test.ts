@@ -34,9 +34,14 @@ describe('recordCall', () => {
     for (let i = 0; i < MAX_PORTS + 5; i++) {
       ports = recordCall(ports, createDemoEvent('GET', `/api/extra-${i}`, 200));
     }
-    expect(ports.length).toBeLessThanOrEqual(MAX_PORTS);
+    expect(ports).toHaveLength(MAX_PORTS);
     expect(ports.at(-1)?.key).toBe(OTHER_PORT_KEY);
     expect(ports.at(-1)?.count).toBeGreaterThan(1);
+
+    // Endpoints that already have a port keep counting on it after the overflow.
+    const before = ports.find((p) => p.key === portKey('GET', '/api/resources'))?.count ?? 0;
+    ports = recordCall(ports, createDemoEvent('GET', '/api/resources', 200));
+    expect(ports.find((p) => p.key === portKey('GET', '/api/resources'))?.count).toBe(before + 1);
   });
 });
 

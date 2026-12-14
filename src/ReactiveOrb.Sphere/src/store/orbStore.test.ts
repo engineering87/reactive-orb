@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { orbDynamics } from '../lib/dynamics';
 import { createDemoEvent } from '../lib/orbEvent';
 import { simulateRequest } from '../lib/traffic';
-import { currentRate, FEED_SIZE, TIMELINE_SECONDS, useOrbStore } from './orbStore';
+import { advanceTimeline, currentRate, FEED_SIZE, TIMELINE_SECONDS, useOrbStore } from './orbStore';
 
 describe('orb store', () => {
   beforeEach(() => useOrbStore.getState().reset());
@@ -27,8 +28,9 @@ describe('orb store', () => {
   });
 
   it('shifts the timeline every second', () => {
-    useOrbStore.getState().ingest(createDemoEvent('GET', '/', 200));
-    useOrbStore.getState().tick();
+    const start = useOrbStore.getState().timelineStart;
+    useOrbStore.getState().ingest(createDemoEvent('GET', '/', 200), start + 100);
+    useOrbStore.getState().tick(start + 1_000);
 
     const { timeline } = useOrbStore.getState();
     expect(timeline).toHaveLength(TIMELINE_SECONDS);
@@ -36,10 +38,52 @@ describe('orb store', () => {
     expect(timeline.at(-2)).toBe(1);
   });
 
-  it('stops the traffic generator when the mode changes', () => {
-    useOrbStore.getState().setTraffic({ enabled: true, rate: 10 });
+  it('keeps counting correctly after a long pause of the timers', () => {
+    const start = useOrbStore.getState().timelineStart;
+    useOrbStore.getState().ingest(createDemoEvent('GET', '/', 200), start);
+    // A background tab: no tick for 30 seconds, then a call arrives.
+    useOrbStore.getState().ingest(createDemoEvent('GET', '/', 200), start + 30_500);
+
+    const { timeline } = useOrbStore.getState();
+    expect(timeline.at(-1)).toBe(1);
+    expect(timeline.at(-31)).toBe(1);
+    expect(timeline.reduce((a, b) => a + b, 0)).toBe(2);
+  });
+
+  it('starts from a clean slate when the source changes, and only then', () => {
+    const store = useOrbStore.getState();
+    store.setMode('live');
+    store.ingest(createDemoEvent('GET', '/api/resources', 200));
+    store.setTraffic({ enabled: true, rate: 10 });
+
+    useOrbStore.getState().setMode('live');
+    expect(useOrbStore.getState().traffic.enabled).toBe(true);
+    expect(useOrbStore.getState().total).toBe(1);
+
     useOrbStore.getState().setMode('demo');
-    expect(useOrbStore.getState().traffic.enabled).toBe(false);
+    const state = useOrbStore.getState();
+    expect(state.traffic).toEqual({ enabled: false, rate: 10 });
+    expect(state.total).toBe(0);
+    expect(state.events).toHaveLength(0);
+    expect(orbDynamics.calls).toHaveLength(0);
+  });
+
+  it('drops the calls in flight on reset', () => {
+    useOrbStore.getState().ingest(createDemoEvent('POST', '/api/resources', 201));
+    expect(orbDynamics.calls.length).toBeGreaterThan(0);
+
+    useOrbStore.getState().reset();
+    expect(orbDynamics.calls).toHaveLength(0);
+    expect(orbDynamics.energy).toBe(0);
+  });
+});
+
+describe('advanceTimeline', () => {
+  it('shifts by whole seconds and clears everything after a full minute', () => {
+    const timeline = [1, 2, 3, 4];
+    expect(advanceTimeline(timeline, 0, 999)).toEqual({ timeline: [1, 2, 3, 4], timelineStart: 0 });
+    expect(advanceTimeline(timeline, 0, 2_500)).toEqual({ timeline: [3, 4, 0, 0], timelineStart: 2_000 });
+    expect(advanceTimeline(timeline, 0, 60_000).timeline).toEqual([0, 0, 0, 0]);
   });
 });
 

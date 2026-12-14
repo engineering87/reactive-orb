@@ -1,13 +1,12 @@
-/** Screen position of a label, in CSS pixels relative to the canvas. */
-export interface Anchor {
-  x: number;
-  y: number;
-}
-
-/**
- * Where the labels go on screen. Written every frame by the projector inside the canvas,
- * read by the DOM overlay: neither side re-renders for it.
- */
-export const anchors = new Map<string, Anchor>();
+/** The DOM elements of the scene labels, by key. Registered by the overlay, moved by the projector. */
+export const labelElements = new Map<string, HTMLElement>();
 
 export const SERVICE_ANCHOR = '__service__';
+
+/** Moves a label to a screen position (CSS pixels relative to the canvas) and shows it. */
+export function placeLabel(key: string, x: number, y: number): void {
+  const element = labelElements.get(key);
+  if (!element) return;
+  element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+  element.style.visibility = 'visible';
+}

@@ -5,7 +5,8 @@ import { CALL_TIMING, decay, orbDynamics } from '../lib/dynamics';
 import { ERROR_COLOR } from '../lib/methods';
 import { useOrbStore } from '../store/orbStore';
 import { CORE_RADIUS, placePort, portIndex } from './layout';
-import { blendColor, coreState, IDLE, OFFLINE, sceneColor } from './palette';
+import { motionState } from './motion';
+import { blendColor, colorOf, coreState, IDLE, OFFLINE, sceneColor } from './palette';
 import { auraFragmentShader, coreFragmentShader, holoVertexShader, MAX_IMPACTS, shellFragmentShader } from './shaders';
 
 const IMPACT_WINDOW = 0.9;
@@ -54,18 +55,19 @@ export function HoloCore() {
     const { connection, mode, ports } = useOrbStore.getState();
     const online = mode === 'demo' || connection === 'connected';
     const s = coreState;
-    s.online = online;
+    // With reduced motion: no flicker on errors and no spinning, the calls still travel.
+    const motion = motionState.reduced ? 0 : 1;
 
     // Rise fast, settle slowly.
     const follow = (target: number, current: number, up: number, down: number) =>
       MathUtils.lerp(current, target, 1 - Math.exp(-(target > current ? up : down) * delta));
     s.energy = follow(orbDynamics.energy, s.energy, 8, 2.5);
-    s.glitch = follow(orbDynamics.glitch, s.glitch, 30, 6);
+    s.glitch = follow(orbDynamics.glitch * motion, s.glitch, 30, 6);
 
     sceneColor.idle.lerp(online ? IDLE : OFFLINE, 1 - Math.exp(-2 * delta));
     blendColor(sceneColor.mix, sceneColor.idle, orbDynamics);
 
-    spin.current += delta * (0.12 + s.energy * 0.35);
+    spin.current += motion * delta * (0.12 + s.energy * 0.35);
     const time = state.clock.elapsedTime;
 
     const shell = shellUniforms;
@@ -84,7 +86,7 @@ export function HoloCore() {
       if (age < 0 || age > IMPACT_WINDOW) continue;
       const placement = placePort(portIndex(ports, call.port), ports.length);
       (shell.uImpactDir.value[slot] as Vector3).set(placement.x, placement.y, CORE_RADIUS * 1.1).normalize();
-      (shell.uImpactColor.value[slot] as Color).set(call.failed ? call.responseColor : call.color);
+      (shell.uImpactColor.value[slot] as Color).copy(colorOf(call.failed ? call.responseColor : call.color));
       shell.uImpactAge.value[slot] = age;
       slot++;
     }
@@ -100,11 +102,11 @@ export function HoloCore() {
     auraUniforms.uIntensity.value = (online ? 0.3 : 0.15) + s.energy * 0.3;
 
     if (gyroA.current) {
-      gyroA.current.rotation.y += delta * (0.35 + s.energy * 0.8);
+      gyroA.current.rotation.y += motion * delta * (0.35 + s.energy * 0.8);
       gyroA.current.rotation.x = 1.15 + Math.sin(time * 0.3) * 0.08;
     }
     if (gyroB.current) {
-      gyroB.current.rotation.y -= delta * (0.22 + s.energy * 0.6);
+      gyroB.current.rotation.y -= motion * delta * (0.22 + s.energy * 0.6);
       gyroB.current.rotation.z = -0.5 + Math.cos(time * 0.25) * 0.06;
     }
   });

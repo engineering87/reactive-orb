@@ -1,5 +1,5 @@
 // (c) 2024-2026 Francesco Del Re <francesco.delre.87@gmail.com>
-// This code is licensed under MIT license (see LICENSE.txt for details)
+// This code is licensed under MIT license (see LICENSE for details)
 using Microsoft.AspNetCore.Http.Metadata;
 
 namespace ReactiveOrb.API.Endpoints;
@@ -17,7 +17,17 @@ internal sealed class StatusCodePropagationFilter : IEndpointFilter
 {
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
-        var result = await next(context);
+        object? result;
+        try
+        {
+            result = await next(context);
+        }
+        catch when (!context.HttpContext.Response.HasStarted)
+        {
+            // The exception handler will answer 500: report it as such, not as the default 200.
+            context.HttpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            throw;
+        }
 
         var inner = result;
         while (inner is INestedHttpResult nested)

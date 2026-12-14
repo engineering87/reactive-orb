@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { excite, orbDynamics } from '../lib/dynamics';
+import { excite, orbDynamics, resetDynamics } from '../lib/dynamics';
 import { isFailure, isKnownMethod, METHODS, type Method } from '../lib/methods';
 import type { OrbEvent } from '../lib/orbEvent';
 import { createPort, initialPorts, MAX_PORTS, normalizeRoute, OTHER_PORT_KEY, portKey, type Port } from '../lib/routes';
@@ -22,10 +22,12 @@ export interface OrbState {
   failures: number;
   /** Calls per second over the last minute; the last item is the current second. */
   timeline: number[];
+  /** When the current second of the timeline started, in ms since the epoch. */
+  timelineStart: number;
   traffic: { enabled: boolean; rate: number };
 
-  ingest: (event: OrbEvent) => void;
-  tick: () => void;
+  ingest: (event: OrbEvent, now?: number) => void;
+  tick: (now?: number) => void;
   setMode: (mode: Mode) => void;
   setConnection: (connection: ConnectionState, error?: string | null) => void;
   setTraffic: (traffic: Partial<OrbState['traffic']>) => void;
@@ -34,6 +36,33 @@ export interface OrbState {
 
 function emptyCounts(): Record<Method | 'OTHER', number> {
   return { ...(Object.fromEntries(METHODS.map((m) => [m, 0])) as Record<Method, number>), OTHER: 0 };
+}
+
+/**
+ * Moves the timeline forward to the second that contains `now`. Timers are throttled in
+ * background tabs, so the shift is computed from the clock rather than counted in ticks.
+ */
+export function advanceTimeline(timeline: readonly number[], start: number, now: number): { timeline: number[]; timelineStart: number } {
+  const shift = Math.floor((now - start) / 1_000);
+  if (shift <= 0) return { timeline: timeline.slice(), timelineStart: start };
+  const kept = shift >= timeline.length ? [] : timeline.slice(shift);
+  return {
+    timeline: [...kept, ...Array.from({ length: timeline.length - kept.length }, () => 0)],
+    timelineStart: start + shift * 1_000,
+  };
+}
+
+/** Everything the panels show, as it is before the first call. */
+function emptyData(now = Date.now()) {
+  return {
+    events: [] as OrbEvent[],
+    counts: emptyCounts(),
+    ports: initialPorts(),
+    total: 0,
+    failures: 0,
+    timeline: Array.from({ length: TIMELINE_SECONDS }, () => 0),
+    timelineStart: now,
+  };
 }
 
 function initialMode(): Mode {
@@ -45,19 +74,14 @@ export const useOrbStore = create<OrbState>()((set) => ({
   mode: initialMode(),
   connection: 'connecting',
   connectionError: null,
-  events: [],
-  counts: emptyCounts(),
-  ports: initialPorts(),
-  total: 0,
-  failures: 0,
-  timeline: Array.from({ length: TIMELINE_SECONDS }, () => 0),
+  ...emptyData(),
   traffic: { enabled: false, rate: 4 },
 
-  ingest: (event) => {
+  ingest: (event, now = Date.now()) => {
     excite(orbDynamics, event);
     set((state) => {
       const key = isKnownMethod(event.method) ? event.method : 'OTHER';
-      const timeline = state.timeline.slice();
+      const { timeline, timelineStart } = advanceTimeline(state.timeline, state.timelineStart, now);
       timeline[timeline.length - 1] = (timeline[timeline.length - 1] ?? 0) + 1;
       return {
         events: [event, ...state.events].slice(0, FEED_SIZE),
@@ -66,27 +90,29 @@ export const useOrbStore = create<OrbState>()((set) => ({
         total: state.total + 1,
         failures: state.failures + (isFailure(event.status) ? 1 : 0),
         timeline,
+        timelineStart,
       };
     });
   },
 
-  tick: () => set((state) => ({ timeline: [...state.timeline.slice(1), 0] })),
+  tick: (now = Date.now()) => set((state) => advanceTimeline(state.timeline, state.timelineStart, now)),
 
-  setMode: (mode) => set({ mode, traffic: { enabled: false, rate: 4 } }),
+  // Live and simulated calls are never mixed: switching the source starts from a clean slate.
+  setMode: (mode) =>
+    set((state) => {
+      if (state.mode === mode) return state;
+      resetDynamics(orbDynamics);
+      return { mode, traffic: { ...state.traffic, enabled: false }, ...emptyData() };
+    }),
 
   setConnection: (connection, error = null) => set({ connection, connectionError: error }),
 
   setTraffic: (traffic) => set((state) => ({ traffic: { ...state.traffic, ...traffic } })),
 
-  reset: () =>
-    set({
-      events: [],
-      counts: emptyCounts(),
-      ports: initialPorts(),
-      total: 0,
-      failures: 0,
-      timeline: Array.from({ length: TIMELINE_SECONDS }, () => 0),
-    }),
+  reset: () => {
+    resetDynamics(orbDynamics);
+    set(emptyData());
+  },
 }));
 
 /**

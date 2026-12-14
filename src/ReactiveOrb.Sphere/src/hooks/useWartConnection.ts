@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { createHubConnection } from '../lib/hubConnection';
+import { createHubConnection, invalidateToken } from '../lib/hubConnection';
 import { parseWartEvent } from '../lib/orbEvent';
 import { useOrbStore } from '../store/orbStore';
 
@@ -30,6 +30,8 @@ export function useWartConnection(): void {
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
     connection.on('Send', (payload: unknown) => {
+      // stop() is asynchronous: ignore what still arrives after switching to demo.
+      if (disposed) return;
       const event = parseWartEvent(payload);
       if (event) ingest(event);
     });
@@ -38,6 +40,7 @@ export function useWartConnection(): void {
     connection.onclose((error) => {
       if (disposed) return;
       setConnection('offline', error ? describe(error) : 'Connection closed');
+      invalidateToken();
       retryTimer = setTimeout(start, START_RETRY_MS);
     });
 
@@ -45,13 +48,16 @@ export function useWartConnection(): void {
     // the first start is retried here until the API comes up.
     async function start() {
       if (disposed) return;
-      setConnection('connecting');
+      // While retrying, stay "offline" instead of flickering through "connecting" every few seconds.
+      if (useOrbStore.getState().connection !== 'offline') setConnection('connecting');
       try {
         await connection.start();
         if (!disposed) setConnection('connected');
       } catch (error) {
         if (disposed) return;
         setConnection('offline', describe(error));
+        // The API may have restarted with another key: do not retry with a rejected token.
+        invalidateToken();
         retryTimer = setTimeout(start, START_RETRY_MS);
       }
     }

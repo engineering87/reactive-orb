@@ -35,8 +35,7 @@ function ModeSwitch() {
   const option = (value: Mode, label: string, Icon: typeof Radio, hint: string) => (
     <button
       type="button"
-      role="radio"
-      aria-checked={mode === value}
+      aria-pressed={mode === value}
       className={`segmented__option${mode === value ? ' is-active' : ''}`}
       onClick={() => setMode(value)}
       title={hint}
@@ -47,7 +46,7 @@ function ModeSwitch() {
   );
 
   return (
-    <div className="segmented" role="radiogroup" aria-label="Event source">
+    <div className="segmented" role="group" aria-label="Event source">
       {option('live', 'Live API', Radio, 'React to the real API through the WART SignalR hub (M)')}
       {option('demo', 'Demo', FlaskConical, 'Simulate API traffic locally, no backend needed (M)')}
     </div>

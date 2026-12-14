@@ -973,6 +973,8 @@ code {
   position: absolute;
   top: 0;
   left: 0;
+  /* Shown once the scene has placed it, so a new label never flashes in the corner. */
+  visibility: hidden;
   will-change: transform;
 }
 
